@@ -238,7 +238,7 @@
 
     <script>
         const CONFIG_URL = "https://script.google.com/macros/s/AKfycbx8nd-Fg7bPRCXlpIWfrAxFH7lYrPWcG1liAj5Fhq6VYjFwd0qim6ROcIkBXNGY1JunYQ/exec"; 
-        const PASS_KEY = "1234"; // Ganti kode akses ini sesuai kebutuhan
+        const PASS_KEY = "Majenang4"; // Ganti kode akses ini sesuai kebutuhan (jangan pakai 1234)
 
         const html5QrCode = new Html5Qrcode("reader");
         const kelasSelect = document.getElementById('kelas-select');
@@ -260,6 +260,18 @@
         let count = 0;
         let daftarKelas = [];
 
+        // --- Riwayat & anti-ganda tersimpan di perangkat (per hari) ---
+        const HARI_INI = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD lokal
+        const KUNCI_LOG = 'presensi-qr-log-' + HARI_INI;
+        let riwayat = [];
+        try { riwayat = JSON.parse(localStorage.getItem(KUNCI_LOG) || '[]'); } catch (e) { riwayat = []; }
+        function simpanRiwayat() {
+            try { localStorage.setItem(KUNCI_LOG, JSON.stringify(riwayat)); } catch (e) {}
+        }
+        function sudahDipindai(text, kelasNama) {
+            return riwayat.some(r => r.data === text && r.kelas === kelasNama);
+        }
+
         function handleLogin() {
             if (loginPass.value === PASS_KEY) {
                 // Sembunyikan Overlay
@@ -267,6 +279,7 @@
                 mainShell.classList.remove('blurred');
                 
                 // Mulai ambil data setelah login sukses
+                muatRiwayat();
                 fetchConfig();
             } else {
                 errorMsg.classList.remove('opacity-0');
@@ -283,28 +296,94 @@
             if (event.key === "Enter") handleLogin();
         });
 
-        async function fetchConfig() {
-            try {
-                const response = await fetch(`${CONFIG_URL}?action=get_classes&t=${Date.now()}`);
-                const data = await response.json();
-                
-                if (data && data.length > 0) {
-                    kelasSelect.innerHTML = '';
-                    daftarKelas = data;
-                    daftarKelas.forEach((item, index) => {
-                        const opt = document.createElement('option');
-                        opt.value = item.url;
-                        opt.textContent = item.nama;
-                        if(index === 0) opt.selected = true;
-                        kelasSelect.appendChild(opt);
-                    });
-                }
-                startScanner();
-            } catch (e) {
-                console.error("Gagal memuat:", e);
-                showToast("Koneksi gagal", "error");
-                startScanner();
+        // Daftar kelas ditanam langsung dari spreadsheet PRESENSI (26 Des 2026),
+        // tidak lagi bergantung pada server konfigurasi yang aksesnya terbatas.
+        const DAFTAR_KELAS_TERTANAM = [
+            {
+                        "nama": "Kelas 7A",
+                        "url": "https://script.google.com/macros/s/AKfycbzafMpFTif2jrPYVLbUirP6tXsHfScwHwM9L7MKxhbOCklKGGjsryxSa-rnIQaNRJ-dpA/exec"
+            },
+            {
+                        "nama": "Kelas 7B",
+                        "url": "https://script.google.com/macros/s/AKfycbwhz2BMjAHRUJ1_l9z4q5QYDh4uDBrvjhZysHh1WvUymXam8ujrHqVKupBBt1n3U7lKAg/exec"
+            },
+            {
+                        "nama": "Kelas 7C",
+                        "url": "https://script.google.com/macros/s/AKfycbzhy4TsaENy5ZX8sUArd0Zm_l2o-8Xwt41VoBRs-eIYpsN90tKSa36dUEL0vH_jPjum/exec"
+            },
+            {
+                        "nama": "Kelas 7D",
+                        "url": "https://script.google.com/macros/s/AKfycbwISnTYNHyeTCU5Bqpp7w11OVqBXEGLCym-MF6FGS8yV8tmAK0df5HNdPLqIPvOAgZTLw/exec"
+            },
+            {
+                        "nama": "Kelas 7E",
+                        "url": "https://script.google.com/macros/s/AKfycbxMAFmtnm2DL_mivmoNTSx9Drm9Up33jdggMLcQYHHPbJIhHnuVVjcBYzPpSZF26CnP/exec"
+            },
+            {
+                        "nama": "Kelas 7F",
+                        "url": "https://script.google.com/macros/s/AKfycbwNzgSAD_ZnQbwL6tdzn72BFNiWhfyPMSq4jvKxZ5_L5zJc97pjELZ7Kgf5KKEqNPjMFQ/exec"
+            },
+            {
+                        "nama": "Kelas 8A",
+                        "url": "https://script.google.com/macros/s/AKfycbxElNoQ3TXhZ1Hh2W1r0_uKmb1Rc5pWd94fHO96HKjBXnUw4oymwQ9K-boTrfimEh6M/exec"
+            },
+            {
+                        "nama": "Kelas 8B",
+                        "url": "https://script.google.com/macros/s/AKfycbxaI6sETzn-1U5yG5wBj58oRgD3Y3qAq35OUaRdePOkN5dNrLYfTVXA_IezZbR-9b9b/exec"
+            },
+            {
+                        "nama": "Kelas 8C",
+                        "url": "https://script.google.com/macros/s/AKfycbyw24fVVdBE_01KvHHfXLJobTfhW3QEBrcTDVv0xLOU8OHu4iZVkr2FUUJs_Z0oYvQ/exec"
+            },
+            {
+                        "nama": "Kelas 8D",
+                        "url": "https://script.google.com/macros/s/AKfycbxXPKsD3sICLRrKWFs1W3mEall23vZlm6lIjQEWTaYP7awtmB14i2s-JbJI4IhLv8V9rA/exec"
+            },
+            {
+                        "nama": "Kelas 8E",
+                        "url": "https://script.google.com/macros/s/AKfycbxX1ZZXsOq5pXdE_C0PJBR_N7pKXgvvJxbyePWQinMRwXA3jwOKmlK29Pmw8Cg3dJwk/exec"
+            },
+            {
+                        "nama": "Kelas 8F",
+                        "url": "https://script.google.com/macros/s/AKfycbwTiSA938-ZxcEI5K8UPYjGfp5gKgmWSVTRSDurpA4QRBf6B_iX751C5bZY0VOdbaNu/exec"
+            },
+            {
+                        "nama": "Kelas 9A",
+                        "url": "https://script.google.com/macros/s/AKfycbyQ3qXVh1u78nrHucRvs99EkrxsQMig3x3pKEZZBYX7MdfjhGiNuEe4UwB3bQy4K2Yitg/exec"
+            },
+            {
+                        "nama": "Kelas 9B",
+                        "url": "https://script.google.com/macros/s/AKfycbx9eVdiutvUVzrafNFShC11Nk0Pp3MppArfUvv118LtF1IuwMUby7e0GaylOr5ndORM/exec"
+            },
+            {
+                        "nama": "Kelas 9C",
+                        "url": "https://script.google.com/macros/s/AKfycbxQWK08fvL-z_7VxqOY-QeUNhEGN_LMMH8LNtbI0yqvRBORJrqXMpMJDgp1IH-x0Tql/exec"
+            },
+            {
+                        "nama": "Kelas 9D",
+                        "url": "https://script.google.com/macros/s/AKfycbx4DzJBRuQCrWkloYNT-XAwoK_sVxrGE165Ry2zGQtyHV8DR_Suecst4UacJzOYDCTb/exec"
+            },
+            {
+                        "nama": "Kelas 9E",
+                        "url": "https://script.google.com/macros/s/AKfycbxMlFmkMRLoBDPfTkwKqLCDrsEX0scYHPVouCO7eYUAX5tvIva2B73F7M-UtMVvzY59/exec"
+            },
+            {
+                        "nama": "Kelas 9F",
+                        "url": "https://script.google.com/macros/s/AKfycbw8yKVhQzD-079PdENvjAlz2IEWTHg19W6qhbp8XiXXzXDDhFiz5Q6DGH-85Yv9DyH8nA/exec"
             }
+];
+
+        async function fetchConfig() {
+            daftarKelas = DAFTAR_KELAS_TERTANAM;
+            kelasSelect.innerHTML = '';
+            daftarKelas.forEach((item, index) => {
+                const opt = document.createElement('option');
+                opt.value = item.url;
+                opt.textContent = item.nama;
+                if (index === 0) opt.selected = true;
+                kelasSelect.appendChild(opt);
+            });
+            startScanner();
         }
 
         function showToast(message, type = 'info') {
@@ -318,12 +397,10 @@
             }
         }
 
-        function addLog(data, kelasNama) {
+        function tampilLog(data, kelasNama, timeStr, status) {
             if (count === 0) logList.innerHTML = '';
             count++;
             logCountLabel.textContent = count + " SCAN";
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
             
             const div = document.createElement('div');
             div.className = "android-card p-4 flex justify-between items-center";
@@ -335,10 +412,22 @@
                         <p class="text-[10px] text-gray-400 font-medium">${timeStr}</p>
                     </div>
                 </div>
-                <div class="bg-green-50 p-2 rounded-xl">
-                    <svg class="w-4 h-4 text-green-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                <div class="${status === 'terverifikasi' ? 'bg-green-50' : 'bg-amber-50'} p-2 rounded-xl" title="${status === 'terverifikasi' ? 'Terkonfirmasi server' : 'Terkirim, belum terverifikasi server'}">
+                    <svg class="w-4 h-4 ${status === 'terverifikasi' ? 'text-green-500' : 'text-amber-500'}" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
                 </div>`;
             logList.prepend(div);
+        }
+
+        function addLog(data, kelasNama, status) {
+            const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            riwayat.push({ data, kelas: kelasNama, waktu: timeStr, status });
+            simpanRiwayat();
+            tampilLog(data, kelasNama, timeStr, status);
+        }
+
+        function muatRiwayat() {
+            // Tampilkan kembali riwayat hari ini setelah halaman dimuat ulang
+            [...riwayat].forEach(r => tampilLog(r.data, r.kelas, r.waktu, r.status));
         }
 
         async function sendToSheets(text) {
@@ -346,13 +435,31 @@
             const selectedText = kelasSelect.options[kelasSelect.selectedIndex].text;
             showToast("Mengirim ke " + selectedText, "loading");
 
+            const finalUrl = `${selectedUrl}?sdata=${encodeURIComponent(text)}`;
             try {
-                const finalUrl = `${selectedUrl}?sdata=${encodeURIComponent(text)}`;
-                await fetch(finalUrl, { method: 'GET', mode: 'no-cors' });
-                showToast("Berhasil Terkirim!");
-                addLog(text, selectedText);
+                // Coba baca jawaban server (perlu Apps Script mengembalikan JSON, lihat catatan)
+                const resp = await fetch(finalUrl, { method: 'GET' });
+                const isi = await resp.text();
+                let statusServer = null;
+                try { statusServer = JSON.parse(isi).status; } catch (e) {}
+                if (statusServer === 'ok' || statusServer === 'sudah_tercatat') {
+                    showToast(statusServer === 'ok' ? "Terkonfirmasi Server!" : "Sudah Tercatat di Server");
+                    addLog(text, selectedText, 'terverifikasi');
+                } else if (resp.ok) {
+                    showToast("Terkirim (belum terverifikasi)");
+                    addLog(text, selectedText, 'terkirim');
+                } else {
+                    showToast("Server Menolak (" + resp.status + ")", "error");
+                }
             } catch (e) {
-                showToast("Gagal Sinkron", "error");
+                // Server tidak bisa dibaca (CORS): kirim ulang mode no-cors, tandai belum terverifikasi
+                try {
+                    await fetch(finalUrl, { method: 'GET', mode: 'no-cors' });
+                    showToast("Terkirim (belum terverifikasi)");
+                    addLog(text, selectedText, 'terkirim');
+                } catch (e2) {
+                    showToast("Gagal Sinkron — periksa internet", "error");
+                }
             }
         }
 
@@ -363,6 +470,20 @@
             scanAnim.classList.add('hidden');
             
             const selectedText = kelasSelect.options[kelasSelect.selectedIndex].text;
+            if (sudahDipindai(decodedText, selectedText)) {
+                targetKelasLabel.textContent = "Sudah Dipindai Hari Ini: " + selectedText;
+                scannedResultText.textContent = decodedText;
+                resultContainer.classList.remove('opacity-0', 'scale-90', 'pointer-events-none');
+                resultContainer.classList.add('opacity-100', 'scale-100');
+                showToast("Sudah dipindai hari ini, tidak dikirim ulang", "error");
+                setTimeout(() => {
+                    resultContainer.classList.remove('opacity-100', 'scale-100');
+                    resultContainer.classList.add('opacity-0', 'scale-90', 'pointer-events-none');
+                    html5QrCode.resume();
+                    scanAnim.classList.remove('hidden');
+                }, 1800);
+                return;
+            }
             targetKelasLabel.textContent = "Berhasil: " + selectedText;
             scannedResultText.textContent = decodedText;
             
